@@ -21,6 +21,10 @@ namespace Behc.Mvp.Presenters
         [SerializeField] private float _hideDelayTime = 6.0f / 60.0f;
 #pragma warning restore CS0649
 
+        private readonly List<RaycastResult> _raycastResultPool = new List<RaycastResult>(16);
+
+        private PointerEventData _pointerData; 
+        
         private IPresenter _toolTipPresenter;
         private object _toolTipModel;
         private object _newToolTipModel;
@@ -33,6 +37,12 @@ namespace Behc.Mvp.Presenters
         //TODO: (optional) handle deep search for provider (with blocking layers?)
         //TODO: keep outside exclusion rect
         //TODO: snap to source rect option?
+        
+        public override void Initialize(IPresenterMap presenterMap, PresenterUpdateKernel kernel)
+        {
+            base.Initialize(presenterMap, kernel);
+            _pointerData = new PointerEventData(_eventSystem);
+        }
 
         protected override void OnScheduledUpdate()
         {
@@ -67,20 +77,20 @@ namespace Behc.Mvp.Presenters
         {
             if (_model == null)
                 return;
-
+            
 #if BEHC_MVPTOOLKIT_INPUTSYSTEM
             Vector2 mousePos = Pointer.current.position.ReadValue();
 #else
             Vector2 mousePos = Input.mousePosition;
 #endif            
-            PointerEventData pointerData = new PointerEventData(_eventSystem);
-            pointerData.position = mousePos;
-
-            List<RaycastResult> results = new List<RaycastResult>();
-            _eventSystem.RaycastAll(pointerData, results);
-
+            
+            _pointerData.position = mousePos;
+            
+            _eventSystem.RaycastAll(_pointerData, _raycastResultPool);
+            
+            
             IToolTipProvider newProvider = null;
-            foreach (RaycastResult result in results)
+            foreach (RaycastResult result in _raycastResultPool)
             {
                 IPresenter newPresenter = result.gameObject.GetComponent<IPresenter>();
                 newProvider = newPresenter as IToolTipProvider;
@@ -89,7 +99,7 @@ namespace Behc.Mvp.Presenters
                     break;
             }
 
-            object newModel = newProvider?.GetToolTip(results.Count > 0 ? results[0].gameObject : null);
+            object newModel = newProvider?.GetToolTip(_raycastResultPool.Count > 0 ? _raycastResultPool[0].gameObject : null);
             if (newModel == _toolTipModel)
             {
                 _newToolTipModel = null;
@@ -115,6 +125,8 @@ namespace Behc.Mvp.Presenters
             {
                 UpdateToolTipTransform(_toolTipPresenter.RectTransform, mousePos);
             }
+
+            _raycastResultPool.Clear();
         }
 
         private void UpdateToolTipTransform(RectTransform tm, Vector2 pointerPos)
